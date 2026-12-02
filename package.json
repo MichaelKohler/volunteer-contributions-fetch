@@ -38,7 +38,7 @@
     "@eslint/js": "^10.0.1",
     "@types/debug": "^4.1.13",
     "@types/jsdom": "^30.0.0",
-    "@types/node": "^22.20.7",
+    "@types/node": "^26.6.6",
     "@types/xml2js": "^0.4.14",
     "@vitest/coverage-v8": "^5.0.0",
     "eslint": "^10.9.1",
