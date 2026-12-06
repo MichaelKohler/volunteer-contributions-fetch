@@ -10,11 +10,13 @@ import {
   haveSameContributions,
 } from './contributions.js';
 import * as discourse from './discourse.js';
+import * as gerrit from './gerrit.js';
 import * as github from './github.js';
 import type { BackfillOptions } from './github.js';
 import * as osm from './osm.js';
-import { applyTagRules } from './tags.js';
+import { applyTagRules, type TagRule } from './tags.js';
 import type { Contribution } from './types.js';
+import { isSourceEnabled } from './utils.js';
 import { type Config, type ConfigInput, validateConfig } from './validator.js';
 import * as wiki from './wiki.js';
 
@@ -27,10 +29,44 @@ const SOURCE_CATEGORIES: Record<SourceKey, string[]> = {
   bugzilla: bugzilla.CATEGORIES,
   communityPortal: communityPortal.CATEGORIES,
   discourse: discourse.CATEGORIES,
+  gerrit: gerrit.CATEGORIES,
   github: github.CATEGORIES,
   mediaWiki: wiki.CATEGORIES,
   osm: osm.CATEGORIES,
 };
+
+interface SourceConfig {
+  enabled: boolean;
+  tagRules?: TagRule[];
+}
+
+type InstanceFinders = {
+  [K in SourceKey]?: (
+    instances: NonNullable<Config[K]>,
+    contribution: Contribution
+  ) => SourceConfig | undefined;
+};
+
+const INSTANCE_FINDERS: InstanceFinders = {
+  gerrit: gerrit.findInstance,
+};
+
+function getSourceConfig<K extends SourceKey>(
+  config: Config,
+  configKey: K,
+  contribution: Contribution
+): SourceConfig | undefined {
+  const value = config[configKey];
+  if (!value) {
+    return undefined;
+  }
+
+  if (Array.isArray(value)) {
+    return INSTANCE_FINDERS[configKey]?.(value, contribution);
+  }
+
+  return value;
+}
 
 // Tags are applied to saved contributions as well, so changed rules are
 // reflected without fetching everything again. Contributions of a disabled
@@ -39,7 +75,8 @@ function applyTags(config: Config, contribution: Contribution): Contribution {
   const configKey = (Object.keys(SOURCE_CATEGORIES) as SourceKey[]).find(
     (key) => SOURCE_CATEGORIES[key].includes(contribution.source)
   );
-  const sourceConfig = configKey && config[configKey];
+  const sourceConfig =
+    configKey && getSourceConfig(config, configKey, contribution);
   if (!sourceConfig?.enabled) {
     return contribution;
   }
@@ -133,6 +170,7 @@ export async function fetchAll(
   debug('fetching...');
   const bugzillaResult = await bugzilla.gather(config, existingContributions);
   const githubResult = await github.gather(config, existingContributions);
+  const gerritResult = await gerrit.gather(config, existingContributions);
   const wikiResult = await wiki.gather(config);
   const communityPortalResult = await communityPortal.gather(config);
   const discourseResult = await discourse.gather(config, existingContributions);
@@ -156,7 +194,7 @@ export async function fetchAll(
   const refetchedSourceEntries = (
     Object.entries(ALWAYS_FULL_FETCH_SOURCE_ENTRIES) as [SourceKey, string[]][]
   )
-    .filter(([configKey]) => config[configKey]?.enabled)
+    .filter(([configKey]) => isSourceEnabled(config[configKey]))
     .flatMap(([, categories]) => categories);
   const fetchedContributions: Contribution[] = [
     ...discourseResult,
@@ -164,6 +202,7 @@ export async function fetchAll(
     ...communityPortalResult,
     ...osmResult,
     ...githubResult,
+    ...gerritResult,
     ...bugzillaResult,
   ];
   // A refetch returning nothing for a category most likely means the source
@@ -188,6 +227,7 @@ export async function fetchAll(
 
   debug('NEW_BUGZILLA_CONTRIBUTIONS', bugzillaResult.length);
   debug('NEW_GITHUB_CONTRIBUTIONS', githubResult.length);
+  debug('NEW_GERRIT_CONTRIBUTIONS', gerritResult.length);
   debug('COMMUNITY_PORTAL_CONTRIBUTIONS', communityPortalResult.length);
   debug('DISCOURSE_CONTRIBUTIONS', discourseResult.length);
   debug('WIKI_CONTRIBUTIONS', wikiResult.length);

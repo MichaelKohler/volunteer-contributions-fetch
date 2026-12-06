@@ -4,11 +4,16 @@ import { z } from 'zod';
 import {
   baseUrlSchema,
   dateSchema,
+  findInstanceByLink,
   findLatest,
+  getLatestCreationDate,
   getPadded,
+  instancesSchema,
+  isSourceEnabled,
   regexSchema,
   sourceSchema,
   stopDateSchema,
+  urlSchema,
 } from './utils.js';
 
 test('should pad number below 10', () => {
@@ -111,6 +116,36 @@ test('should reject a baseUrl that is not a URL', () => {
   expect(baseUrlSchema.safeParse('bugzilla.mozilla.org').success).toBe(false);
 });
 
+test('should name the field when a URL ends with a trailing slash', () => {
+  const result = urlSchema('repositoryBaseUrl').safeParse(
+    'https://chromium.googlesource.com/'
+  );
+  expect(result.error?.issues[0]?.message).toBe(
+    'repositoryBaseUrl must not end with a trailing slash'
+  );
+});
+
+test('getLatestCreationDate - newest stored contribution of the category', () => {
+  const contribution = (createdAt: string, source: string) => ({
+    createdAt,
+    description: '',
+    link: '',
+    type: '',
+    source,
+  });
+  const contributions = [
+    contribution('2022-01-01T00:00:00.000Z', 'a'),
+    contribution('2022-03-01T00:00:00.000Z', 'a'),
+    contribution('2022-05-01T00:00:00.000Z', 'b'),
+  ];
+  expect(getLatestCreationDate(contributions, 'a', '2020-01-01')).toEqual(
+    new Date('2022-03-01T00:00:00.000Z')
+  );
+  expect(getLatestCreationDate(contributions, 'c', '2020-01-01')).toEqual(
+    new Date('2020-01-01')
+  );
+});
+
 const testSourceSchema = sourceSchema(
   z.strictObject({ enabled: z.literal(true), username: z.string() })
 );
@@ -161,4 +196,66 @@ test('should report a field-level error for a non-boolean enabled', () => {
       message: 'Invalid input: expected boolean, received string',
     }),
   ]);
+});
+
+test('isSourceEnabled - single source config', () => {
+  expect(isSourceEnabled(undefined)).toBe(false);
+  expect(isSourceEnabled({ enabled: false })).toBe(false);
+  expect(isSourceEnabled({ enabled: true })).toBe(true);
+});
+
+test('isSourceEnabled - list of instances', () => {
+  expect(isSourceEnabled([])).toBe(false);
+  expect(isSourceEnabled([{ enabled: false }])).toBe(false);
+  expect(isSourceEnabled([{ enabled: false }, { enabled: true }])).toBe(true);
+});
+
+const instanceSchema = sourceSchema(
+  z.strictObject({ enabled: z.literal(true), baseUrl: baseUrlSchema })
+);
+const getLinkPrefixes = (instance: { baseUrl: string }) => [instance.baseUrl];
+
+test('instancesSchema - accepts instances with distinct URLs', () => {
+  const schema = instancesSchema(instanceSchema, getLinkPrefixes);
+  expect(
+    schema.parse([
+      { enabled: true, baseUrl: 'https://a.example.com' },
+      { enabled: true, baseUrl: 'https://b.example.com' },
+      { enabled: false },
+    ])
+  ).toHaveLength(3);
+});
+
+test('instancesSchema - validates each instance', () => {
+  const schema = instancesSchema(instanceSchema, getLinkPrefixes);
+  expect(() => schema.parse([{ enabled: true }])).toThrow();
+});
+
+test('instancesSchema - rejects enabled instances sharing a URL', () => {
+  const schema = instancesSchema(instanceSchema, getLinkPrefixes);
+  const instance = { enabled: true, baseUrl: 'https://a.example.com' };
+  expect(() => schema.parse([instance, instance])).toThrow(
+    'needs its own URLs'
+  );
+  expect(() =>
+    schema.parse([instance, { ...instance, enabled: false }])
+  ).not.toThrow();
+});
+
+test('findInstanceByLink - finds the most specific enabled instance', () => {
+  const a = { enabled: true as const, baseUrl: 'https://a.example.com' };
+  const nested = { enabled: true as const, baseUrl: 'https://a.example.com/x' };
+  const disabled = {
+    enabled: false as const,
+    baseUrl: 'https://d.example.com',
+  };
+  const instances = [a, nested, disabled];
+  const find = (link: string) =>
+    findInstanceByLink(instances, getLinkPrefixes, link);
+
+  expect(find('https://a.example.com/c/1')).toBe(a);
+  expect(find('https://a.example.com/x/c/1')).toBe(nested);
+  expect(find('https://a.example.com.evil.com/c/1')).toBeUndefined();
+  expect(find('https://d.example.com/c/1')).toBeUndefined();
+  expect(find('')).toBeUndefined();
 });

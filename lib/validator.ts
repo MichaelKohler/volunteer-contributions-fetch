@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { communityPortalSchema } from './community-portal.js';
 import { discourseSchema } from './discourse.js';
+import { gerritSchema } from './gerrit.js';
 import { githubSchema } from './github.js';
 import { mediaWikiSchema } from './wiki.js';
 import { bugzillaSchema } from './bugzilla.js';
@@ -16,6 +17,7 @@ export const configSchema = z.strictObject({
   discourse: discourseSchema.optional(),
   mediaWiki: mediaWikiSchema.optional(),
   github: githubSchema.optional(),
+  gerrit: gerritSchema.optional(),
   bugzilla: bugzillaSchema.optional(),
   osm: osmSchema.optional(),
 });
@@ -25,9 +27,17 @@ type SourceSchemas = {
   discourse: typeof discourseSchema;
   mediaWiki: typeof mediaWikiSchema;
   github: typeof githubSchema;
+  gerrit: typeof gerritSchema;
   bugzilla: typeof bugzillaSchema;
   osm: typeof osmSchema;
 };
+
+type SourceInput<S> =
+  S extends z.ZodArray<infer Instance>
+    ? SourceInput<Instance>[]
+    : S extends z.ZodPipe<z.ZodType, infer Out>
+      ? z.input<Out>
+      : never;
 
 // The config as passed in by the caller. The source schemas first check
 // `enabled` on a loose object and then pipe into the actual schema, so their
@@ -37,7 +47,7 @@ export type ConfigInput = Omit<
   z.input<typeof configSchema>,
   keyof SourceSchemas
 > & {
-  [K in keyof SourceSchemas]?: z.input<SourceSchemas[K]['out']>;
+  [K in keyof SourceSchemas]?: SourceInput<SourceSchemas[K]>;
 };
 // The validated config, with all defaults applied.
 export type Config = z.output<typeof configSchema>;

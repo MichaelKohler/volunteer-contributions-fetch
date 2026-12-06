@@ -17,7 +17,7 @@ import {
 } from './github-fetcher.js';
 import {
   dateSchema,
-  findLatest,
+  getLatestCreationDate,
   getPadded,
   regexSchema,
   sourceSchema,
@@ -185,21 +185,6 @@ export async function gather(
 
   debug('Finished gathering contributions');
   return [...commits, ...issues, ...prs, ...reviews, ...comments];
-}
-
-// Returns the creation date of the newest stored contribution of `category`,
-// or the stop date if there is none. Regular runs only fetch contributions
-// newer than this.
-function getLatestCreationDate(
-  existingContributions: Contribution[],
-  category: string,
-  stopDate: string
-): Date {
-  const latest = findLatest(
-    existingContributions,
-    (contribution) => contribution.source === category
-  );
-  return new Date(latest ? latest.createdAt : stopDate);
 }
 
 // GitHub logins, organization and repository names only consist of these
