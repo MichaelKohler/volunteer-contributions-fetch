@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { type Config, validateConfig } from './validator.js';
+import { validateConfig } from './validator.js';
 
 const config = {
   outputFile: 'file',
@@ -42,6 +42,15 @@ test('should accept tag rules for every source', () => {
       filter: 'mozilla',
       tagRules: [{ pattern: 'mozilla/', tags: ['employed'] }],
     },
+    gerrit: [
+      {
+        enabled: true,
+        baseUrl: 'https://gerrit.example.com',
+        username: 'user@example.com',
+        stopDate: '2020-01-01',
+        tagRules,
+      },
+    ],
     mediaWiki: {
       enabled: true,
       baseUrl: 'https://wiki.example.com/api.php',
@@ -59,10 +68,10 @@ test('should accept tag rules for every source', () => {
 
   const result = validateConfig(tagConfig);
   for (const key of Object.keys(tagConfig) as (keyof typeof tagConfig)[]) {
-    const source = result[key] as Extract<
-      NonNullable<Config[typeof key]>,
-      { enabled: true }
-    >;
+    const value = result[key];
+    const source = (Array.isArray(value) ? value[0] : value) as {
+      tagRules?: unknown[];
+    };
     expect(source.tagRules).toHaveLength(key === 'github' ? 1 : 2);
   }
 });

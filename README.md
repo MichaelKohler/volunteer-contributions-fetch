@@ -14,6 +14,11 @@ Currently the following sources are supported. Feel free to contribute a PR if y
   - Comments on issues
   - PRs
   - PR Reviews
+- Gerrit
+  - Changes created
+  - Commits (changes that landed)
+  - Reviews
+  - Comments on changes
 - Bugzilla
   - Bug reported
   - Bug commented on
@@ -195,6 +200,33 @@ The fields marked as required below are only required if the source is enabled. 
 | `delayMsPerRequest`         | number    | No       | 2000                                | Delay between each request to GitHub. You might hit rate limiting if you set this lower than default.                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `tagRules`                  | Array     | No       | -                                   | Rules to tag contributions, see [Tagging](#tagging). Each rule additionally requires a `pattern`: a regex matched against the link of the contribution. Rules only apply to contributions already accepted by `filter`, and never to contributions in private repositories.                                                                                                                                                                                                                            |
 
+#### Gerrit
+
+`gerrit` is an array, so you can fetch from multiple Gerrit instances. Each entry configures one instance with its own account, types and tag rules, and the instances are fetched one after the other. Saved contributions are assigned to their instance by their link, so every enabled instance needs its own `baseUrl` and `repositoryBaseUrl`.
+
+| Field                    | Data Type | Required | Default                            | Description                                                                                                                                                                                              |
+| ------------------------ | --------- | -------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`                | boolean   | Yes      | -                                  | Indicates whether this instance is enabled. Alternatively you can also leave off the instance or the `gerrit` array entirely.                                                                            |
+| `baseUrl`                | string    | Yes      | -                                  | Gerrit base url without trailing slash (for example: `https://chromium-review.googlesource.com`)                                                                                                         |
+| `repositoryBaseUrl`      | string    | No       | -                                  | Gitiles base url without trailing slash (for example: `https://chromium.googlesource.com`). Commits link to `<repositoryBaseUrl>/<project>/+/<sha>`. Without it, commits link to their change on Gerrit. |
+| `username`               | string    | Yes      | -                                  | Username or email of your Gerrit account. It needs to be an existing account, otherwise the run fails.                                                                                                   |
+| `stopDate`               | string    | Yes      | -                                  | `new Date()` parseable string containing a date of possibly earliest contribution to track                                                                                                               |
+| `changesEnabled`         | boolean   | No       | true                               | Indicates whether fetching created changes is enabled.                                                                                                                                                   |
+| `commitsEnabled`         | boolean   | No       | true                               | Indicates whether fetching commits (changes that landed) is enabled.                                                                                                                                     |
+| `reviewsEnabled`         | boolean   | No       | true                               | Indicates whether fetching reviews (replies with votes on changes of others) is enabled.                                                                                                                 |
+| `commentsEnabled`        | boolean   | No       | true                               | Indicates whether fetching comments (replies without votes on changes of others) is enabled.                                                                                                             |
+| `types`                  | Object    | No       | -                                  | Object containing the different labels below                                                                                                                                                             |
+| `types.createdChange`    | string    | No       | Created a Change List              | Label for entries related to uploading a new change                                                                                                                                                      |
+| `types.commit`           | string    | No       | Commit                             | Label for entries related to a change that landed                                                                                                                                                        |
+| `types.commented`        | string    | No       | Commented on a Change List         | Label for entries related to replying on a change without a vote                                                                                                                                         |
+| `types.approved`         | string    | No       | Approved a Change List             | Label for entries related to a positive `Code-Review` vote                                                                                                                                               |
+| `types.changesRequested` | string    | No       | Requested changes on a Change List | Label for entries related to a negative `Code-Review` vote                                                                                                                                               |
+| `types.reviewed`         | string    | No       | Reviewed a Change List             | Label for entries related to a reply with other votes (fallback)                                                                                                                                         |
+| `delayMsPerRequest`      | number    | No       | 500                                | Delay between each request to Gerrit. You might hit rate limiting if you set this lower than default.                                                                                                    |
+| `tagRules`               | Array     | No       | -                                  | Rules to tag contributions of this instance, see [Tagging](#tagging).                                                                                                                                    |
+
+Created changes and commits are fetched with one search, and so are reviews and comments. Each search continues after the newest saved contribution of its enabled categories. If you enable a category later on (for example `commentsEnabled` after running without it), its contributions older than that are not fetched. To fetch them, remove the saved contributions of the other category of that search (for comments: reviews) from the existing contributions, so that the search starts at `stopDate` again.
+
 #### MediaWiki
 
 | Field               | Data Type | Required | Default   | Description                                                                                                                                                       |
@@ -261,7 +293,7 @@ const config = {
   bugzilla: {
     enabled: true,
     baseUrl: 'https://bugzilla.mozilla.org',
-    username: 'me@michaelkohler.info',
+    username: 'email@email.example',
     stopDate: '2008-01-01',
   },
   communityPortal: {
@@ -304,6 +336,15 @@ const config = {
       reviewedPR: 'Reviewed a Pull Request',
     },
   },
+  gerrit: [
+    {
+      enabled: true,
+      baseUrl: 'https://chromium-review.googlesource.com',
+      repositoryBaseUrl: 'https://chromium.googlesource.com',
+      username: 'email@email.example',
+      stopDate: '2020-01-01',
+    },
+  ],
   osm: {
     enabled: true,
     displayName: 'foo',

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import * as communityPortal from './community-portal.js';
 import * as discourse from './discourse.js';
+import * as gerrit from './gerrit.js';
 import * as github from './github.js';
 import * as osm from './osm.js';
 import * as wiki from './wiki.js';
@@ -63,6 +64,7 @@ beforeEach(() => {
   );
   loose(vi.spyOn(communityPortal, 'gather')).mockReturnValue([]);
   loose(vi.spyOn(discourse, 'gather')).mockReturnValue([]);
+  loose(vi.spyOn(gerrit, 'gather')).mockReturnValue([]);
   loose(vi.spyOn(github, 'gather')).mockReturnValue([]);
   loose(vi.spyOn(github, 'backfill')).mockReturnValue([]);
   loose(vi.spyOn(osm, 'gather')).mockReturnValue([]);
@@ -506,6 +508,48 @@ test('should not tag private GitHub contributions', async () => {
 
   const result = await fetchAll(githubTagConfig);
   expect(result).toEqual([privateContribution]);
+});
+
+test('should tag Gerrit contributions with the rules of their instance', async () => {
+  const gerritContribution = (link: string) => ({
+    createdAt: '2021-01-01T00:00:00.000Z',
+    description: 'Change',
+    link,
+    type: 'Commit',
+    source: 'gerrit-commits',
+  });
+  const chromium = gerritContribution(
+    'https://chromium.googlesource.com/chromium/src/+/abc'
+  );
+  const other = gerritContribution('https://gerrit.example.com/c/foo/+/1');
+  const unknown = gerritContribution('https://unknown.example.com/c/foo/+/1');
+  loose(JSON.parse).mockReturnValueOnce([
+    chromium,
+    { ...unknown, tags: ['kept'] },
+  ]);
+  loose(gerrit.gather).mockResolvedValueOnce([other]);
+
+  const result = await fetchAll({
+    ...config,
+    gerrit: [
+      {
+        enabled: true,
+        baseUrl: 'https://chromium-review.googlesource.com',
+        repositoryBaseUrl: 'https://chromium.googlesource.com',
+        tagRules: [{ tags: ['volunteer'] }],
+      },
+      {
+        enabled: true,
+        baseUrl: 'https://gerrit.example.com',
+        tagRules: [{ tags: ['employed'] }],
+      },
+    ],
+  });
+  expect(result).toEqual([
+    { ...chromium, tags: ['volunteer'] },
+    { ...unknown, tags: ['kept'] },
+    { ...other, tags: ['employed'] },
+  ]);
 });
 
 test('should tag contributions of other sources without pattern', async () => {

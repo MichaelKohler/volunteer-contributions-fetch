@@ -30,9 +30,13 @@ export function regexSchema(field: string) {
   });
 }
 
-export const baseUrlSchema = z.url().refine((value) => !value.endsWith('/'), {
-  message: 'baseUrl must not end with a trailing slash',
-});
+export function urlSchema(field: string) {
+  return z.url().refine((value) => !value.endsWith('/'), {
+    message: `${field} must not end with a trailing slash`,
+  });
+}
+
+export const baseUrlSchema = urlSchema('baseUrl');
 
 export function sourceSchema<
   T extends z.ZodObject<{ enabled: z.ZodLiteral<true> }>,
@@ -45,6 +49,65 @@ export function sourceSchema<
         enabledSchema,
       ])
     );
+}
+
+type EnabledOf<T> = Extract<T, { enabled: true }>;
+
+export function isEnabled<T extends { enabled: boolean }>(
+  config: T
+): config is EnabledOf<T> {
+  return config.enabled;
+}
+
+export function isSourceEnabled(
+  value: { enabled: boolean } | { enabled: boolean }[] | undefined
+): boolean {
+  if (Array.isArray(value)) {
+    return value.some(isEnabled);
+  }
+
+  return Boolean(value?.enabled);
+}
+
+// Allows configuring a source multiple times, e.g. for different servers, each
+// instance with its own account and tag rules. Stored contributions are
+// assigned to their instance by their link (see findInstanceByLink), so the
+// URLs returned by `getLinkPrefixes` must not be shared between instances.
+export function instancesSchema<S extends z.ZodType<{ enabled: boolean }>>(
+  instanceSchema: S,
+  getLinkPrefixes: (instance: EnabledOf<z.output<S>>) => string[]
+) {
+  return z.array(instanceSchema).refine(
+    (instances) => {
+      const prefixes = instances.filter(isEnabled).flatMap(getLinkPrefixes);
+      return new Set(prefixes).size === prefixes.length;
+    },
+    {
+      message:
+        'Every enabled instance needs its own URLs, so that saved contributions can be assigned to it.',
+    }
+  );
+}
+
+// Returns the enabled instance whose URL the link starts with. The most
+// specific URL wins, in case one instance's URL is a prefix of another's.
+export function findInstanceByLink<T extends { enabled: boolean }>(
+  instances: T[],
+  getLinkPrefixes: (instance: EnabledOf<T>) => string[],
+  link: string
+): EnabledOf<T> | undefined {
+  let match: EnabledOf<T> | undefined;
+  let matchLength = -1;
+  for (const instance of instances.filter(isEnabled)) {
+    for (const prefix of getLinkPrefixes(instance)) {
+      if (link.startsWith(`${prefix}/`) && prefix.length > matchLength) {
+        match = instance;
+        matchLength = prefix.length;
+      }
+    }
+  }
+
+  return match;
 }
 
 export function getPadded(number: number): string {
@@ -78,4 +141,19 @@ export function findLatest<T extends Pick<Contribution, 'createdAt'>>(
 
       return latest;
     }, undefined);
+}
+
+// Returns the creation date of the newest stored contribution of `category`,
+// or the stop date if there is none. Regular runs only fetch contributions
+// newer than this.
+export function getLatestCreationDate(
+  existingContributions: Contribution[],
+  category: string,
+  stopDate: string
+): Date {
+  const latest = findLatest(
+    existingContributions,
+    (contribution) => contribution.source === category
+  );
+  return new Date(latest ? latest.createdAt : stopDate);
 }
