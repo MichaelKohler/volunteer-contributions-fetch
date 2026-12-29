@@ -64,6 +64,15 @@ test('should accept tag rules for every source', () => {
       stopDate: '2020-01-01',
       tagRules,
     },
+    phabricator: [
+      {
+        enabled: true,
+        baseUrl: 'https://phabricator.example.com',
+        username: 'user',
+        stopDate: '2020-01-01',
+        tagRules,
+      },
+    ],
   };
 
   const result = validateConfig(tagConfig);

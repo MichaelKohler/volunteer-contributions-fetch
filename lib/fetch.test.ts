@@ -6,6 +6,7 @@ import * as discourse from './discourse.js';
 import * as gerrit from './gerrit.js';
 import * as github from './github.js';
 import * as osm from './osm.js';
+import * as phabricator from './phabricator.js';
 import * as wiki from './wiki.js';
 
 import * as validator from './validator.js';
@@ -68,6 +69,7 @@ beforeEach(() => {
   loose(vi.spyOn(github, 'gather')).mockReturnValue([]);
   loose(vi.spyOn(github, 'backfill')).mockReturnValue([]);
   loose(vi.spyOn(osm, 'gather')).mockReturnValue([]);
+  loose(vi.spyOn(phabricator, 'gather')).mockReturnValue([]);
   loose(vi.spyOn(wiki, 'gather')).mockReturnValue([]);
 });
 

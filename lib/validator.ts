@@ -8,6 +8,7 @@ import { githubSchema } from './github.js';
 import { mediaWikiSchema } from './wiki.js';
 import { bugzillaSchema } from './bugzilla.js';
 import { osmSchema } from './osm.js';
+import { phabricatorSchema } from './phabricator.js';
 
 const debug = Debug('contributions:validator');
 
@@ -20,6 +21,7 @@ export const configSchema = z.strictObject({
   gerrit: gerritSchema.optional(),
   bugzilla: bugzillaSchema.optional(),
   osm: osmSchema.optional(),
+  phabricator: phabricatorSchema.optional(),
 });
 
 type SourceSchemas = {
@@ -30,6 +32,7 @@ type SourceSchemas = {
   gerrit: typeof gerritSchema;
   bugzilla: typeof bugzillaSchema;
   osm: typeof osmSchema;
+  phabricator: typeof phabricatorSchema;
 };
 
 type SourceInput<S> =
