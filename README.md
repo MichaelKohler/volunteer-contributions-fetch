@@ -32,14 +32,13 @@ Currently the following sources are supported. Feel free to contribute a PR if y
   - Participated in campaign
 - OpenStreetMap
   - Changesets
+- Phabricator
+  - Revision created
+  - Revision updated
 
 Each of the sources can be enabled separately. See the configuration section below.
 
 ### Possible future sources
-
-- Phabricator
-  - Revision created
-  - Revision updated
 
 The following sources would be interesting for (at least) Mozilla contributors, however they do not expose an activity API endpoint to easily gather information for a certain user.
 
@@ -114,6 +113,7 @@ You can configure the different providers with a config you pass into the `fetch
 Additionally to the configuration file, we also require some environment variables to be set:
 
 - `GITHUB_TOKEN` with a GitHub token, if the GitHub source is enabled
+- `PHABRICATOR_TOKEN` with a Phabricator Conduit API token, if the Phabricator source is enabled (or the variable configured via `tokenEnvVar`)
 
 While these tokens could potentially also be included the config, we want to make it hard to mistakenly publish secrets within code.
 
@@ -132,6 +132,7 @@ This section documents all the possible configuration values. For examples see t
 | `github`          | Object    | No       | -       | GitHub configuration options (see below)                                                                           |
 | `mediaWiki`       | Object    | No       | -       | MediaWiki configuration options (see below)                                                                        |
 | `osm`             | Object    | No       | -       | OpenStreetMap configuration options (see below)                                                                    |
+| `phabricator`     | Array     | No       | -       | List of Phabricator instance configurations (see below)                                                            |
 
 The fields marked as required below are only required if the source is enabled. To disable a source, `{ enabled: false }` is enough and any other fields are ignored.
 
@@ -249,6 +250,25 @@ Created changes and commits are fetched with one search, and so are reviews and 
 | `delayMsPerRequest` | number    | No       | 1000    | Delay between each request to OpenStreetMap. You might hit rate limiting if you set this lower than default.   |
 | `tagRules`          | Array     | No       | -       | Rules to tag contributions, see [Tagging](#tagging).                                                           |
 
+#### Phabricator
+
+An array of instance configurations, so multiple Phabricator servers can be fetched at once. By default, each instance reads its Conduit API token from the `PHABRICATOR_TOKEN` environment variable (override with `tokenEnvVar`).
+
+| Field                     | Data Type | Required | Default             | Description                                                                                            |
+| ------------------------- | --------- | -------- | ------------------- | ------------------------------------------------------------------------------------------------------ |
+| `enabled`                 | boolean   | Yes      | -                   | Indicates whether this instance is enabled.                                                            |
+| `baseUrl`                 | string    | Yes      | -                   | Phabricator base URL without trailing slash (for example: `https://phabricator.services.mozilla.com`). |
+| `username`                | string    | Yes      | -                   | Username on Phabricator.                                                                               |
+| `tokenEnvVar`             | string    | No       | `PHABRICATOR_TOKEN` | Name of the environment variable holding the Conduit API token for this instance.                      |
+| `stopDate`                | string    | Yes      | -                   | `new Date()` parseable string containing a date of possibly earliest contribution to track.            |
+| `revisionsCreatedEnabled` | boolean   | No       | `true`              | Whether to track created Differential revisions.                                                       |
+| `revisionsUpdatedEnabled` | boolean   | No       | `true`              | Whether to track author `update` transactions on Differential revisions (via `transaction.search`).    |
+| `types`                   | Object    | No       | -                   | Object containing custom labels for the entries below.                                                 |
+| `types.createdRevision`   | string    | No       | Created a Revision  | Label for entries related to creating a Differential revision.                                         |
+| `types.updatedRevision`   | string    | No       | Updated a Revision  | Label for entries related to updating a Differential revision.                                         |
+| `delayMsPerRequest`       | number    | No       | 500                 | Delay between Conduit API requests.                                                                    |
+| `tagRules`                | Array     | No       | -                   | Rules to tag contributions, see [Tagging](#tagging).                                                   |
+
 #### Tagging
 
 Every source accepts a `tagRules` array to add tags to its contributions, for example to distinguish volunteer work from work done for an employer. Each contribution is matched against the rules in order and gets the tags of the first matching rule. Tags never change which contributions are fetched, a contribution matching no rule is saved without tags.
@@ -350,6 +370,14 @@ const config = {
     displayName: 'foo',
     stopDate: '2010-01-01',
   },
+  phabricator: [
+    {
+      enabled: true,
+      baseUrl: 'https://phabricator.services.mozilla.com',
+      username: 'mkohler',
+      stopDate: '2020-01-01',
+    },
+  ],
 };
 ```
 

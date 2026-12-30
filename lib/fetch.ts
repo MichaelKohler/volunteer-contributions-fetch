@@ -14,6 +14,7 @@ import * as gerrit from './gerrit.js';
 import * as github from './github.js';
 import type { BackfillOptions } from './github.js';
 import * as osm from './osm.js';
+import * as phabricator from './phabricator.js';
 import { applyTagRules, type TagRule } from './tags.js';
 import type { Contribution } from './types.js';
 import { isSourceEnabled } from './utils.js';
@@ -33,6 +34,7 @@ const SOURCE_CATEGORIES: Record<SourceKey, string[]> = {
   github: github.CATEGORIES,
   mediaWiki: wiki.CATEGORIES,
   osm: osm.CATEGORIES,
+  phabricator: phabricator.CATEGORIES,
 };
 
 interface SourceConfig {
@@ -49,6 +51,7 @@ type InstanceFinders = {
 
 const INSTANCE_FINDERS: InstanceFinders = {
   gerrit: gerrit.findInstance,
+  phabricator: phabricator.findInstance,
 };
 
 function getSourceConfig<K extends SourceKey>(
@@ -175,6 +178,10 @@ export async function fetchAll(
   const communityPortalResult = await communityPortal.gather(config);
   const discourseResult = await discourse.gather(config, existingContributions);
   const osmResult = await osm.gather(config);
+  const phabricatorResult = await phabricator.gather(
+    config,
+    existingContributions
+  );
 
   // Some types are fetched on every update run, therefore we want to filter them out for now.
   // Otherwise we might end up with duplicate entries we'd need to filter.
@@ -204,6 +211,7 @@ export async function fetchAll(
     ...githubResult,
     ...gerritResult,
     ...bugzillaResult,
+    ...phabricatorResult,
   ];
   // A refetch returning nothing for a category most likely means the source
   // answered with something unusable (renamed or suspended user, login page,
@@ -232,6 +240,7 @@ export async function fetchAll(
   debug('DISCOURSE_CONTRIBUTIONS', discourseResult.length);
   debug('WIKI_CONTRIBUTIONS', wikiResult.length);
   debug('OSM_CONTRIBUTIONS', osmResult.length);
+  debug('NEW_PHABRICATOR_CONTRIBUTIONS', phabricatorResult.length);
 
   return saveContributions(
     config,
